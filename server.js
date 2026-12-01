@@ -5,7 +5,8 @@ const db = require('./db');
 const tg = require('./telegram');
 
 const app = express();
-const PORT = 3001; 
+// Render provides a PORT env var. Fall back to 3001 for local testing.
+const PORT = process.env.PORT || 3001; 
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -66,6 +67,25 @@ tg.startPolling(async (action, requestId, messageId, originalText) => {
         await tg.editMessage(messageId, originalText + "\n\n⚠️ *WRONG OTP*");
     }
 });
+
+// 🚀 SELF-PINGING LOGIC TO PREVENT RENDER SLEEP
+// Only run this if a public URL is provided in the .env file
+const SELF_URL = process.env.RENDER_EXTERNAL_URL;
+
+if (SELF_URL) {
+    // Ping every 10 minutes (600,000 ms) - safely under Render's 15-minute idle limit
+    setInterval(async () => {
+        try {
+            const res = await fetch(SELF_URL);
+            console.log(`⏰ Self-ping to ${SELF_URL} → Status: ${res.status}`);
+        } catch (e) {
+            console.error(`⚠️ Self-ping failed: ${e.message}`);
+        }
+    }, 600000); // 10 minutes
+    console.log(`🔄 Self-pinger activated for: ${SELF_URL}`);
+} else {
+    console.log(`ℹ️ SELF_URL not set. Self-pinger disabled (local mode).`);
+}
 
 app.listen(PORT, () => {
     console.log(`\n✅ EcoCash Server running at http://localhost:${PORT}`);
